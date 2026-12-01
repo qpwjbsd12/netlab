@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetLab — 브라우저에서 배우는 네트워크 시뮬레이터</title>
+<meta name="description" content="가상 라우터·스위치·방화벽으로 ARP, ICMP, TCP/IP, VLAN, NAT, ACL과 네트워크 공격/방어를 패킷 단위로 학습하는 웹 시뮬레이터">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><span class="logo">◈</span> NetLab <small>네트워크 시뮬레이터</small></div>
+  <div class="grp">
+    <button id="btnPlay" title="재생/일시정지 (Space)">⏸ 일시정지</button>
+    <button id="btnStep" title="일시정지 상태에서 다음 사건까지 진행">⏭ 한 단계</button>
+    <label class="spd">속도
+      <select id="selSpeed"><option value="0.4">0.4x (천천히)</option><option value="1" selected>1x</option><option value="2.5">2.5x</option><option value="8">8x (빠르게)</option></select>
+    </label>
+  </div>
+  <div class="grp right">
+    <button id="btnNew" title="빈 토폴로지에서 직접 만들기">＋ 새 토폴로지</button>
+    <button id="btnSave" title="토폴로지와 설정을 JSON 파일로 저장">💾 저장</button>
+    <button id="btnLoad" title="저장한 JSON 불러오기">📂 불러오기</button>
+    <button id="btnShare" title="현재 토폴로지가 담긴 링크를 복사">🔗 공유 링크</button>
+    <input type="file" id="fileLoad" accept=".json" hidden>
+  </div>
+</header>
+
+<main id="app">
+  <aside id="palette">
+    <div class="ptitle">도구</div>
+    <button class="tool on" data-tool="select" title="선택/이동 (Esc)">↖ 선택·이동</button>
+    <button class="tool" data-tool="cable" title="장비 두 개를 차례로 클릭해 연결 (C)">🔌 케이블</button>
+    <button id="btnDel" title="선택한 장비/케이블 삭제 (Delete)">🗑 삭제</button>
+    <div class="ptitle">장비 추가</div>
+    <button class="add" data-add="pc"><i class="ic pc"></i>PC</button>
+    <button class="add" data-add="server"><i class="ic server"></i>서버</button>
+    <button class="add" data-add="switch"><i class="ic switch"></i>스위치</button>
+    <button class="add" data-add="router"><i class="ic router"></i>라우터</button>
+    <button class="add" data-add="firewall"><i class="ic firewall"></i>방화벽</button>
+    <button class="add" data-add="attacker"><i class="ic attacker"></i>공격자 PC</button>
+    <div class="legend">
+      <div class="ptitle">패킷 색상</div>
+      <span class="lg k-ARP">ARP</span><span class="lg k-ICMP">ICMP</span><span class="lg k-TCP">TCP</span>
+      <span class="lg k-DHCP">DHCP</span><span class="lg k-DNS">DNS</span><span class="lg atk">공격</span>
+    </div>
+  </aside>
+
+  <section id="center">
+    <div id="canvasWrap">
+      <svg id="topo" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="var(--grid)" stroke-width="1"/></pattern>
+        </defs>
+        <rect id="bg" width="1000" height="560" fill="url(#grid)"/>
+        <g id="gLinks"></g><g id="gDevs"></g><g id="gPk"></g>
+      </svg>
+      <div id="hint"></div>
+      <div id="portMenu" hidden></div>
+    </div>
+    <div id="termWrap">
+      <div id="termHead"><span id="termTitle">터미널</span><span class="th-tip">장비를 클릭하면 그 장비의 콘솔로 바뀝니다 · <b>help</b> 또는 <b>?</b> 로 명령 보기 · ↑↓ 이전 명령</span></div>
+      <div id="termOut"></div>
+      <div id="termIn"><span id="prompt"></span><input id="cmd" autocomplete="off" spellcheck="false" placeholder="장비를 선택하세요"></div>
+    </div>
+  </section>
+
+  <aside id="side">
+    <nav id="tabs">
+      <button data-tab="guide" class="on">📘 학습 가이드</button>
+      <button data-tab="events">📡 패킷 흐름 <span id="evCount"></span></button>
+      <button data-tab="info">🖥 장비 정보</button>
+    </nav>
+    <div class="pane on" id="pane-guide">
+      <select id="selLab"></select>
+      <div id="guide"></div>
+    </div>
+    <div class="pane" id="pane-events">
+      <div class="evbar">
+        <label><input type="checkbox" id="evOnlySel"> 선택한 장비만</label>
+        <label><input type="checkbox" id="evHideL2"> 스위치 이벤트 숨기기</label>
+        <button id="evClear">지우기</button>
+      </div>
+      <div id="events"><div class="empty">아직 이벤트가 없습니다. 장비 터미널에서 <b>ping</b>을 보내 보세요.<br>각 이벤트를 클릭하면 패킷 헤더를 계층별로 볼 수 있습니다.</div></div>
+    </div>
+    <div class="pane" id="pane-info">
+      <div id="hostForm" hidden>
+        <div class="frow"><label>IP 주소</label><input id="fIp" placeholder="192.168.1.10"></div>
+        <div class="frow"><label>서브넷 마스크</label><input id="fMask" placeholder="255.255.255.0"></div>
+        <div class="frow"><label>게이트웨이</label><input id="fGw" placeholder="192.168.1.1"></div>
+        <div class="frow"><label>DNS 서버</label><input id="fDns" placeholder="(선택)"></div>
+        <div class="frow"><button id="fApply">적용</button><button id="fDhcp">DHCP로 받기</button></div>
+      </div>
+      <pre id="info">장비를 선택하면 인터페이스, ARP/MAC/라우팅 테이블 등이 실시간으로 표시됩니다.</pre>
+    </div>
+  </aside>
+</main>
+
+<script src="js/core.js"></script>
+<script src="js/l3.js"></script>
+<script src="js/switch.js"></script>
+<script src="js/router.js"></script>
+<script src="js/attack.js"></script>
+<script src="js/labs.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
